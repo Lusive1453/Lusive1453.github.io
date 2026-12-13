@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SheetForge Studio — 离线表格合并、去重、清洗与按列拆分神器</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111827;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --primary: #3b82f6;
+    --accent: #10b981;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .topbar {
+    height: 56px; background: #070c17; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 20px; gap: 12px;
+    position: sticky; top: 0; z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+  .brand-icon {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, #f59e0b, #ef4444);
+    display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 14px;
+  }
+  .badge {
+    font-size: 11px; color: #fde68a; background: rgba(245,158,11,0.14);
+    border: 1px solid rgba(245,158,11,0.35); padding: 2px 8px; border-radius: 999px;
+  }
+  .layout { display: grid; grid-template-columns: 350px 1fr; min-height: calc(100vh - 56px); }
+  .sidebar {
+    background: var(--panel); border-right: 1px solid var(--border);
+    padding: 16px; overflow-y: auto; max-height: calc(100vh - 56px);
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 13px; margin-bottom: 12px;
+  }
+  .card-title { font-size: 13px; font-weight: 700; margin-bottom: 9px; display: flex; justify-content: space-between; align-items: center; }
+  label.lbl { display: block; font-size: 11.5px; color: var(--muted); margin: 8px 0 4px; }
+  label.lbl:first-of-type { margin-top: 0; }
+  input[type="text"], select {
+    width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
+    border-radius: 7px; padding: 7px 10px; font-size: 12.5px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--primary); }
+  .btn {
+    border: 1px solid var(--border); background: #263348; color: var(--text);
+    padding: 7px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.15s;
+  }
+  .btn:hover { background: #334155; }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn-success { background: var(--accent); border-color: var(--accent); color: #052e16; }
+  .btn-warn { background: var(--warn); border-color: var(--warn); color: #1f1300; }
+  .btn-block { width: 100%; margin-top: 8px; }
+  .chk-row { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #cbd5e1; margin-top: 6px; cursor: pointer; }
+  .stage { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; max-height: calc(100vh - 56px); }
+  .dropzone {
+    border: 2px dashed #475569; border-radius: 12px; padding: 22px 16px; text-align: center;
+    background: rgba(30,41,59,0.5); cursor: pointer; transition: all 0.15s;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--primary); background: rgba(59,130,246,0.1); }
+  .dropzone h3 { margin: 0 0 5px; font-size: 14.5px; }
+  .dropzone p { margin: 0; font-size: 12px; color: var(--muted); }
+  .stats-bar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 12.5px;
+  }
+  .stat-pill { background: #0f172a; border: 1px solid var(--border); padding: 3px 9px; border-radius: 99px; font-size: 12px; color: #93c5fd; }
+  .table-wrap {
+    flex: 1; overflow: auto; background: #0f172a; border: 1px solid var(--border); border-radius: 10px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td {
+    border-bottom: 1px solid #1e293b; border-right: 1px solid #1e293b;
+    padding: 7px 10px; text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+  }
+  th { background: #1e293b; color: #e2e8f0; position: sticky; top: 0; z-index: 2; font-weight: 700; }
+  tr:hover td { background: rgba(59,130,246,0.08); }
+  .file-list { font-size: 11.5px; color: var(--muted); margin-top: 8px; max-height: 92px; overflow-y: auto; }
+  .file-chip { display: inline-block; background: #0f172a; border: 1px solid var(--border); border-radius: 5px; padding: 2px 7px; margin: 2px 4px 2px 0; color: #cbd5e1; }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; background: #0f172a; border: 1px solid var(--accent);
+    color: #f8fafc; padding: 10px 15px; border-radius: 8px; font-size: 12.5px;
+    opacity: 0; transform: translateY(10px); transition: all 0.2s; pointer-events: none; z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } .sidebar, .stage { max-height: none; } }
+  .demo-bar {
+    background: linear-gradient(90deg, #1d4ed8, #7c3aed);
+    color: #fff; font-size: 12px; padding: 6px 14px;
+    display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
+    position: relative; z-index: 40;
+  }
+  .demo-bar a {
+    background: #fff; color: #1d4ed8; text-decoration: none; font-weight: 700;
+    padding: 3px 10px; border-radius: 999px; font-size: 11.5px;
+  }
+  .demo-bar a:hover { background: #e0f2fe; }
+  @media print { .demo-bar { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="demo-bar"><span>✨ 免费在线体验版 · 获取 100% 离线单文件永久买断版（断网可用/永久保存）</span><a href="https://afdian.com/item/6bca59acf6f211f1aba0525400c8052f" target="_blank" rel="noopener">爱发电 ¥12.90 买断离线版 →</a><a href="https://lusive1453.github.io/" style="background:rgba(255,255,255,0.16);color:#fff;">返回全部 5 款工具</a></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">S</div>
+    <span>SheetForge Studio</span>
+    <span class="badge">⚡ 100% 本地离线 · 万行表格秒处理 · 零数据上传</span>
+  </div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <button class="btn" id="btnSample">✨ 载入示例数据</button>
+    <button class="btn" id="btnReset">🔄 清空重置</button>
+    <button class="btn btn-primary" id="btnExpCsv">⬇️ 导出防乱码 CSV</button>
+    <button class="btn btn-success" id="btnExpXls">📊 导出 Excel (.xls)</button>
+    <button class="btn" id="btnExpJson">🧾 JSON</button>
+    <button class="btn" id="btnExpMd">📝 MD 表格</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="card">
+      <div class="card-title"><span>1. 合并与编码设置</span></div>
+      <label class="lbl">文件读取编码（解决 GBK / UTF-8 乱码）</label>
+      <select id="selEncoding">
+        <option value="auto">自动识别（优先 UTF-8，乱码回退 GBK）</option>
+        <option value="utf-8">强制 UTF-8</option>
+        <option value="gbk">强制 GBK / GB18030（国产财务/ERP导出常用）</option>
+      </select>
+      <label class="chk-row"><input type="checkbox" id="chkAddSource" /> 合并时自动新增「来源文件名」列</label>
+      <label class="chk-row"><input type="checkbox" id="chkUnionCols" checked /> 按表头列名智能对齐（列顺序不同也能完美合并）</label>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>2. 一键数据清洗与去重</span></div>
+      <label class="lbl">按指定列去重</label>
+      <select id="dedupeCol"><option value="__ALL__">整行完全相同才去重</option></select>
+      <button class="btn btn-primary btn-block" id="btnDedupe">🧹 执行去重</button>
+
+      <label class="lbl" style="margin-top:12px;">快速文本清洗</label>
+      <label class="chk-row"><input type="checkbox" id="cTrim" checked /> 去除首尾多余空格与不可见换行</label>
+      <label class="chk-row"><input type="checkbox" id="cDropEmpty" checked /> 删除全空无效行</label>
+      <button class="btn btn-block" id="btnClean">✨ 一键清洗当前表</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>3. 条件筛选（保留或剔除）</span></div>
+      <label class="lbl">筛选列</label>
+      <select id="filterCol"><option value="__ANY__">任意列包含</option></select>
+      <label class="lbl">关键词（支持逗号分隔多词）</label>
+      <input type="text" id="filterVal" placeholder="例如：上海,北京 或 已付款" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+        <button class="btn btn-primary" id="btnKeepMatch">仅保留匹配行</button>
+        <button class="btn" id="btnDropMatch">剔除匹配行</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>4. 按列值一键拆分为多个表格</span></div>
+      <label class="lbl">按哪一列拆分（如：部门 / 省份 / 销售员）</label>
+      <select id="splitCol"></select>
+      <button class="btn btn-warn btn-block" id="btnSplitExport">✂️ 按该列拆分成多个防乱码 CSV 下载</button>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <div class="dropzone" id="dropzone">
+      <h3>📂 点击或批量拖入多个 CSV / TSV / TXT / JSON 表格文件（自动合并）</h3>
+      <p>提示：Excel (.xlsx) 另存为 CSV 后可一次拖入 50+ 份合并、去重、按部门拆分 · 全程离线不联网</p>
+      <input type="file" id="fileInput" accept=".csv,.tsv,.txt,.json" multiple style="display:none;" />
+      <div class="file-list" id="fileList"></div>
+    </div>
+
+    <div class="stats-bar">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <span class="stat-pill">已载入文件：<strong id="stFiles">0</strong></span>
+        <span class="stat-pill">当前总行数：<strong id="stRows">0</strong></span>
+        <span class="stat-pill">总列数：<strong id="stCols">0</strong></span>
+      </div>
+      <span style="font-size:11.5px; color:var(--muted);">预览前 200 行（导出时包含全部完整数据）</span>
+    </div>
+
+    <div class="table-wrap" id="tableWrap">
+      <div style="padding:48px; text-align:center; color:var(--muted); font-size:13px;">
+        拖入多个表格文件或点击右上角「✨ 载入示例数据」立即体验合并、去重与按列拆分
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function() {
+  let headers = [];
+  let rows = []; // array of objects { col: val }
+  let importedFiles = [];
+  let toastTimer = null;
+
+  const $ = id => document.getElementById(id);
+
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+  }
+
+  function esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // RFC-4180 compliant CSV/TSV parser
+  function parseDelimited(text) {
+    const firstLine = text.split(/\r?\n/)[0] || '';
+    const sep = (firstLine.split('\t').length > firstLine.split(',').length) ? '\t' : ',';
+    const out = [];
+    let row = [], cell = '', inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i], next = text[i + 1];
+      if (inQuotes) {
+        if (ch === '"' && next === '"') { cell += '"'; i++; }
+        else if (ch === '"') { inQuotes = false; }
+        else { cell += ch; }
+      } else {
+        if (ch === '"') { inQuotes = true; }
+        else if (ch === sep) { row.push(cell); cell = ''; }
+        else if (ch === '\r' && next === '\n') { row.push(cell); out.push(row); row = []; cell = ''; i++; }
+        else if (ch === '\n' || ch === '\r') { row.push(cell); out.push(row); row = []; cell = ''; }
+        else { cell += ch; }
+      }
+    }
+    if (cell.length > 0 || row.length > 0) { row.push(cell); out.push(row); }
+    return out.filter(r => r.some(c => c.trim() !== ''));
+  }
+
+  async function readTextSmart(file) {
+    const buf = await file.arrayBuffer();
+    const enc = $('selEncoding').value;
+    if (enc === 'utf-8') return new TextDecoder('utf-8').decode(buf);
+    if (enc === 'gbk') return new TextDecoder('gb18030').decode(buf);
+    const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+    if (utf8.includes('\uFFFD')) {
+      try { return new TextDecoder('gb18030').decode(buf); } catch (e) {}
+    }
+    return utf8.replace(/^\uFEFF/, '');
+  }
+
+  async function handleFiles(fileList) {
+    const arr = Array.from(fileList || []);
+    if (!arr.length) return;
+    const addSource = $('chkAddSource').checked;
+    const unionCols = $('chkUnionCols').checked;
+    let addedRows = 0;
+
+    for (const file of arr) {
+      const txt = await readTextSmart(file);
+      let fileHeaders = [];
+      let fileObjs = [];
+
+      if (file.name.toLowerCase().endsWith('.json')) {
+        try {
+          const parsed = JSON.parse(txt);
+          const list = Array.isArray(parsed) ? parsed : [parsed];
+          const keySet = new Set();
+          list.forEach(o => Object.keys(o || {}).forEach(k => keySet.add(k)));
+          fileHeaders = Array.from(keySet);
+          fileObjs = list.map(o => {
+            const obj = {};
+            fileHeaders.forEach(k => obj[k] = o && o[k] !== undefined ? String(o[k]) : '');
+            return obj;
+          });
+        } catch (e) {
+          showToast(`JSON 解析失败：${file.name}`);
+          continue;
+        }
+      } else {
+        const matrix = parseDelimited(txt);
+        if (!matrix.length) continue;
+        fileHeaders = matrix[0].map((h, idx) => h.trim() || `列_${idx + 1}`);
+        for (let r = 1; r < matrix.length; r++) {
+          const obj = {};
+          fileHeaders.forEach((h, idx) => { obj[h] = matrix[r][idx] ?? ''; });
+          fileObjs.push(obj);
+        }
+      }
+
+      if (addSource) {
+        if (!fileHeaders.includes('来源文件')) fileHeaders.push('来源文件');
+        fileObjs.forEach(o => o['来源文件'] = file.name);
+      }
+
+      if (!headers.length) {
+        headers = [...fileHeaders];
+      } else if (unionCols) {
+        fileHeaders.forEach(h => { if (!headers.includes(h)) headers.push(h); });
+      }
+      rows.push(...fileObjs);
+      addedRows += fileObjs.length;
+      importedFiles.push(file.name);
+    }
+
+    refreshUI();
+    showToast(`已成功合并 ${arr.length} 个文件，新增 ${addedRows} 行`);
+  }
+
+  function refreshUI() {
+    $('stFiles').textContent = importedFiles.length;
+    $('stRows').textContent = rows.length;
+    $('stCols').textContent = headers.length;
+    $('fileList').innerHTML = importedFiles.map(n => `<span class="file-chip">📄 ${esc(n)}</span>`).join('');
+
+    // Populate column dropdowns
+    const fillSel = (id, prefixOpt) => {
+      const sel = $(id);
+      const prev = sel.value;
+      sel.innerHTML = prefixOpt || '';
+      headers.forEach(h => {
+        const opt = document.createElement('option');
+        opt.value = h; opt.textContent = h;
+        sel.appendChild(opt);
+      });
+      if (headers.includes(prev)) sel.value = prev;
+    };
+    fillSel('dedupeCol', '<option value="__ALL__">整行完全相同才去重</option>');
+    fillSel('filterCol', '<option value="__ANY__">任意列包含</option>');
+    fillSel('splitCol', '');
+
+    const wrap = $('tableWrap');
+    if (!headers.length) {
+      wrap.innerHTML = '<div style="padding:48px; text-align:center; color:var(--muted); font-size:13px;">拖入多个表格文件或点击右上角「✨ 载入示例数据」立即体验</div>';
+      return;
+    }
+
+    const previewRows = rows.slice(0, 200);
+    let html = '<table><thead><tr><th>#</th>' + headers.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead><tbody>';
+    previewRows.forEach((r, idx) => {
+      html += `<tr><td style="color:#64748b;">${idx + 1}</td>` + headers.map(h => `<td title="${esc(r[h] ?? '')}">${esc(r[h] ?? '')}</td>`).join('') + '</tr>';
+    });
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+  }
+
+  function toCsvString(cols, dataRows) {
+    const csvCell = v => {
+      const s = String(v ?? '');
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [cols.map(csvCell).join(',')];
+    dataRows.forEach(r => lines.push(cols.map(c => csvCell(r[c] ?? '')).join(',')));
+    return '\uFEFF' + lines.join('\r\n'); // UTF-8 BOM prevents Excel garbled Chinese!
+  }
+
+  function toExcelHtml(cols, dataRows) {
+    let h = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1"><thead><tr>';
+    cols.forEach(c => h += `<th>${esc(c)}</th>`);
+    h += '</tr></thead><tbody>';
+    dataRows.forEach(r => {
+      h += '<tr>';
+      cols.forEach(c => h += `<td style="mso-number-format:'\\@';">${esc(r[c] ?? '')}</td>`);
+      h += '</tr>';
+    });
+    h += '</tbody></table></body></html>';
+    return h;
+  }
+
+  function downloadBlob(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // Actions
+  $('btnDedupe').onclick = () => {
+    if (!rows.length) return showToast('请先载入数据');
+    const col = $('dedupeCol').value;
+    const seen = new Set();
+    const before = rows.length;
+    rows = rows.filter(r => {
+      const key = col === '__ALL__' ? headers.map(h => String(r[h] ?? '')).join('\x1f') : String(r[col] ?? '').trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    refreshUI();
+    showToast(`去重完成：删除 ${before - rows.length} 条重复行，剩余 ${rows.length} 行`);
+  };
+
+  $('btnClean').onclick = () => {
+    if (!rows.length) return showToast('请先载入数据');
+    const doTrim = $('cTrim').checked;
+    const doDrop = $('cDropEmpty').checked;
+    const before = rows.length;
+    if (doTrim) {
+      rows.forEach(r => headers.forEach(h => {
+        if (r[h] !== undefined) r[h] = String(r[h]).replace(/[\r\n]+/g, ' ').trim();
+      }));
+    }
+    if (doDrop) {
+      rows = rows.filter(r => headers.some(h => String(r[h] ?? '').trim() !== ''));
+    }
+    refreshUI();
+    showToast(`清洗完成：清理 ${before - rows.length} 条空行`);
+  };
+
+  function applyFilter(keep) {
+    if (!rows.length) return showToast('请先载入数据');
+    const col = $('filterCol').value;
+    const kwList = $('filterVal').value.split(/[,，]/).map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (!kwList.length) return showToast('请输入筛选关键词');
+    const before = rows.length;
+    rows = rows.filter(r => {
+      const target = col === '__ANY__'
+        ? headers.map(h => String(r[h] ?? '')).join(' ').toLowerCase()
+        : String(r[col] ?? '').toLowerCase();
+      const matched = kwList.some(k => target.includes(k));
+      return keep ? matched : !matched;
+    });
+    refreshUI();
+    showToast(`筛选完成：${before} 行 → ${rows.length} 行`);
+  }
+  $('btnKeepMatch').onclick = () => applyFilter(true);
+  $('btnDropMatch').onclick = () => applyFilter(false);
+
+  $('btnSplitExport').onclick = async () => {
+    if (!rows.length) return showToast('请先载入数据');
+    const col = $('splitCol').value;
+    if (!col) return showToast('请选择拆分列');
+    const groups = new Map();
+    rows.forEach(r => {
+      const k = String(r[col] ?? '').trim() || '未分类';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    });
+    if (groups.size > 40 && !confirm(`将拆分成 ${groups.size} 个 CSV 文件下载，确定继续吗？`)) return;
+    let i = 0;
+    for (const [k, list] of groups.entries()) {
+      const safe = k.replace(/[\\/:*?"<>|]/g, '_');
+      downloadBlob(`拆分_${col}_${safe}.csv`, toCsvString(headers, list), 'text/csv;charset=utf-8');
+      i++;
+      await new Promise(r => setTimeout(r, 180));
+    }
+    showToast(`已按「${col}」成功拆分并下载 ${i} 个防乱码 CSV！`);
+  };
+
+  $('btnExpCsv').onclick = () => {
+    if (!rows.length) return showToast('暂无数据可导出');
+    downloadBlob('SheetForge_合并结果.csv', toCsvString(headers, rows), 'text/csv;charset=utf-8');
+    showToast('已导出 UTF-8 BOM 防乱码 CSV（Excel 直接双击打开无乱码）');
+  };
+  $('btnExpXls').onclick = () => {
+    if (!rows.length) return showToast('暂无数据可导出');
+    downloadBlob('SheetForge_合并结果.xls', toExcelHtml(headers, rows), 'application/vnd.ms-excel;charset=utf-8');
+    showToast('已导出 Excel 表格 (.xls)');
+  };
+  $('btnExpJson').onclick = () => {
+    if (!rows.length) return showToast('暂无数据可导出');
+    downloadBlob('SheetForge_合并结果.json', JSON.stringify(rows, null, 2), 'application/json;charset=utf-8');
+    showToast('已导出 JSON');
+  };
+  $('btnExpMd').onclick = () => {
+    if (!rows.length) return showToast('暂无数据可导出');
+    let md = '| ' + headers.join(' | ') + ' |\n| ' + headers.map(() => '---').join(' | ') + ' |\n';
+    rows.forEach(r => { md += '| ' + headers.map(h => String(r[h] ?? '').replace(/\|/g, '\\|')).join(' | ') + ' |\n'; });
+    downloadBlob('SheetForge_表格.md', md, 'text/markdown;charset=utf-8');
+    showToast('已导出 Markdown 表格');
+  };
+
+  $('btnSample').onclick = () => {
+    headers = ['订单号', '客户姓名', '城市', '部门', '金额', '状态'];
+    rows = [
+      { '订单号': 'ORD-1001', '客户姓名': '张伟', '城市': '上海', '部门': '华东销售', '金额': '1280', '状态': '已付款' },
+      { '订单号': 'ORD-1002', '客户姓名': '李娜', '城市': '北京', '部门': '华北销售', '金额': '2560', '状态': '已付款' },
+      { '订单号': 'ORD-1001', '客户姓名': '张伟', '城市': '上海', '部门': '华东销售', '金额': '1280', '状态': '已付款' },
+      { '订单号': 'ORD-1003', '客户姓名': '王磊', '城市': '深圳', '部门': '华南销售', '金额': '890', '状态': '待审核' },
+      { '订单号': 'ORD-1004', '客户姓名': '陈静', '城市': '杭州', '部门': '华东销售', '金额': '3100', '状态': '已付款' },
+      { '订单号': 'ORD-1005', '客户姓名': '赵敏', '城市': '广州', '部门': '华南销售', '金额': '1520', '状态': '已付款' }
+    ];
+    importedFiles = ['示例_华东华南订单.csv'];
+    refreshUI();
+    showToast('已载入示例订单表（含 1 条重复单，可点左侧去重或按部门拆分体验）');
+  };
+
+  $('btnReset').onclick = () => { headers = []; rows = []; importedFiles = []; refreshUI(); };
+
+  const dz = $('dropzone');
+  dz.onclick = () => $('fileInput').click();
+  $('fileInput').onchange = e => { handleFiles(e.target.files); e.target.value = ''; };
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+  dz.ondragleave = () => dz.classList.remove('drag');
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('drag'); handleFiles(e.dataTransfer.files); };
+})();
+</script>
+</body>
+</html>

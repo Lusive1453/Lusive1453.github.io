@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SlideCraft Studio — 离线 Markdown 极速高颜值幻灯片工作台</title>
+<style>
+  :root {
+    --ui-bg: #0b1120;
+    --ui-panel: #111827;
+    --ui-card: #1e293b;
+    --ui-border: #334155;
+    --ui-text: #f1f5f9;
+    --ui-muted: #94a3b8;
+    --ui-primary: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--ui-bg); color: var(--ui-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .topbar {
+    height: 54px; background: #070b14; border-bottom: 1px solid var(--ui-border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15px; white-space: nowrap; }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 7px;
+    background: linear-gradient(135deg, #ec4899, #8b5cf6);
+    display: grid; place-items: center; color: #fff; font-size: 14px;
+  }
+  .badge {
+    font-size: 11px; color: #f9a8d4; background: rgba(236,72,153,0.14);
+    border: 1px solid rgba(236,72,153,0.35); padding: 2px 8px; border-radius: 999px; font-weight: 600;
+  }
+  .actions { display: flex; align-items: center; gap: 8px; overflow-x: auto; }
+  select, .btn {
+    border: 1px solid var(--ui-border); background: var(--ui-card); color: var(--ui-text);
+    padding: 6px 11px; border-radius: 7px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { background: #2a3950; }
+  .btn-primary { background: var(--ui-primary); border-color: var(--ui-primary); color: #fff; }
+  .btn-present { background: linear-gradient(135deg, #ec4899, #8b5cf6); border: none; color: #fff; }
+
+  .workspace { display: grid; grid-template-columns: 440px 1fr; height: calc(100vh - 54px); }
+  .editor-col {
+    background: var(--ui-panel); border-right: 1px solid var(--ui-border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .editor-bar {
+    padding: 8px 12px; border-bottom: 1px solid var(--ui-border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ui-muted);
+    background: #0d1424;
+  }
+  #mdInput {
+    flex: 1; width: 100%; background: #0f172a; color: #e2e8f0; border: none; outline: none;
+    padding: 14px 16px; resize: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+    font-size: 13px; line-height: 1.65;
+  }
+  .preview-col {
+    background: #161f30; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .preview-bar {
+    height: 40px; background: #101827; border-bottom: 1px solid var(--ui-border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 12px; color: var(--ui-muted);
+  }
+  .slides-scroll {
+    flex: 1; overflow-y: auto; padding: 24px;
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
+  }
+
+  /* ===== SLIDE 16:9 CANVAS ===== */
+  .slide-wrap {
+    width: 100%; max-width: 960px; position: relative;
+  }
+  .slide-num-badge {
+    position: absolute; top: 10px; right: 14px; font-size: 11px; opacity: 0.55; font-weight: 700; z-index: 2;
+  }
+  .slide {
+    width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden;
+    padding: 5.5% 7%; display: flex; flex-direction: column; justify-content: center;
+    box-shadow: 0 18px 46px rgba(0,0,0,0.45); position: relative;
+    transition: background 0.2s, color 0.2s;
+  }
+  .slide.is-cover { text-align: center; align-items: center; }
+  .slide.is-cover h1 { font-size: clamp(24px, 3.8vw, 44px); margin-bottom: 12px; }
+  .slide.is-cover p { font-size: clamp(13px, 1.6vw, 19px); opacity: 0.82; max-width: 78%; }
+  .slide h1 { font-size: clamp(22px, 3.1vw, 36px); margin: 0 0 14px; line-height: 1.2; letter-spacing: -0.02em; }
+  .slide h2 { font-size: clamp(18px, 2.5vw, 29px); margin: 0 0 16px; line-height: 1.25; padding-bottom: 8px; border-bottom: 2px solid var(--s-accent); }
+  .slide h3 { font-size: clamp(15px, 1.8vw, 21px); margin: 10px 0 6px; color: var(--s-accent); }
+  .slide p { font-size: clamp(12.5px, 1.45vw, 18px); margin: 6px 0; line-height: 1.6; }
+  .slide ul, .slide ol { margin: 8px 0; padding-left: 24px; font-size: clamp(12.5px, 1.45vw, 18px); line-height: 1.68; }
+  .slide li { margin-bottom: 6px; }
+  .slide blockquote {
+    margin: 12px 0; padding: 12px 18px; border-left: 4px solid var(--s-accent);
+    background: var(--s-quote-bg); border-radius: 0 8px 8px 0; font-style: italic;
+  }
+  .slide pre {
+    background: var(--s-code-bg); color: var(--s-code-fg); padding: 12px 16px; border-radius: 8px;
+    overflow-x: auto; font-size: clamp(11px, 1.15vw, 14px); line-height: 1.5; margin: 10px 0;
+  }
+  .slide code { font-family: ui-monospace, Consolas, monospace; background: var(--s-quote-bg); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  .slide pre code { background: none; padding: 0; }
+  .slide table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: clamp(11.5px, 1.25vw, 15px); }
+  .slide th, .slide td { border: 1px solid var(--s-border); padding: 7px 11px; text-align: left; }
+  .slide th { background: var(--s-accent); color: #fff; }
+  .slide .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 14px 0; width: 100%; }
+  .slide .kpi-box { background: var(--s-quote-bg); border: 1px solid var(--s-border); border-radius: 10px; padding: 14px 16px; text-align: center; }
+  .slide .kpi-val { font-size: clamp(20px, 2.8vw, 34px); font-weight: 800; color: var(--s-accent); line-height: 1.1; }
+  .slide .kpi-lbl { font-size: clamp(11px, 1.15vw, 13.5px); opacity: 0.78; margin-top: 5px; }
+  .slide-footer {
+    position: absolute; left: 7%; right: 7%; bottom: 14px;
+    display: flex; justify-content: space-between; font-size: 11px; opacity: 0.52;
+  }
+
+  /* ===== 6 COMMERCIAL THEMES ===== */
+  .theme-apple {
+    --s-accent: #2563eb; --s-quote-bg: #f1f5f9; --s-code-bg: #0f172a; --s-code-fg: #e2e8f0; --s-border: #cbd5e1;
+    background: linear-gradient(160deg, #ffffff 0%, #f8fafc 100%); color: #0f172a;
+  }
+  .theme-darktech {
+    --s-accent: #38bdf8; --s-quote-bg: rgba(56,189,248,0.1); --s-code-bg: #020617; --s-code-fg: #7dd3fc; --s-border: #334155;
+    background: radial-gradient(circle at 85% 15%, #1e293b 0%, #090e1a 65%); color: #f8fafc;
+  }
+  .theme-mckinsey {
+    --s-accent: #0c4a6e; --s-quote-bg: #f0f9ff; --s-code-bg: #0f172a; --s-code-fg: #e2e8f0; --s-border: #bae6fd;
+    background: #ffffff; color: #0f172a; border-top: 8px solid #0c4a6e;
+  }
+  .theme-academic {
+    --s-accent: #991b1b; --s-quote-bg: #fef2f2; --s-code-bg: #1f2937; --s-code-fg: #f3f4f6; --s-border: #fecaca;
+    background: #fffdfb; color: #1c1917; font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+    border-top: 7px solid #991b1b;
+  }
+  .theme-violet {
+    --s-accent: #a855f7; --s-quote-bg: rgba(168,85,247,0.14); --s-code-bg: #090514; --s-code-fg: #e9d5ff; --s-border: #3b2a5e;
+    background: linear-gradient(135deg, #130b24 0%, #1e1138 60%, #0d1326 100%); color: #faf5ff;
+  }
+  .theme-paper {
+    --s-accent: #b45309; --s-quote-bg: #f5efe4; --s-code-bg: #292524; --s-code-fg: #fef3c7; --s-border: #d6c7b2;
+    background: #fbf7f0; color: #292524;
+  }
+
+  /* ===== FULLSCREEN PRESENTER OVERLAY ===== */
+  .presenter {
+    position: fixed; inset: 0; background: #000; z-index: 999;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .presenter.open { display: flex; }
+  .presenter-stage {
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw * 9 / 16));
+    display: flex;
+  }
+  .presenter-stage .slide { border-radius: 0; height: 100%; width: 100%; box-shadow: none; }
+  .presenter-hud {
+    position: fixed; bottom: 16px; right: 20px; display: flex; gap: 8px; opacity: 0.25; transition: opacity 0.2s;
+  }
+  .presenter-hud:hover { opacity: 1; }
+
+  .toast {
+    position: fixed; bottom: 18px; right: 20px; background: #0f172a; border: 1px solid #3b82f6;
+    color: #fff; padding: 9px 14px; border-radius: 8px; font-size: 12.5px;
+    opacity: 0; transform: translateY(10px); transition: all 0.2s; pointer-events: none; z-index: 9999;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* ===== EXACT 16:9 PDF SLIDE EXPORT ===== */
+  @page {
+    size: 297mm 167mm;
+    margin: 0;
+  }
+  @media print {
+    html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+    .topbar, .editor-col, .preview-bar, .presenter, .toast, .slide-num-badge { display: none !important; }
+    .workspace { display: block !important; height: auto !important; }
+    .preview-col, .slides-scroll { display: block !important; padding: 0 !important; overflow: visible !important; background: #fff !important; }
+    .slide-wrap { max-width: none !important; width: 297mm !important; height: 167mm !important; page-break-after: always; break-after: page; }
+    .slide-wrap:last-child { page-break-after: auto; break-after: auto; }
+    .slide {
+      width: 297mm !important; height: 167mm !important; border-radius: 0 !important; box-shadow: none !important;
+      -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    }
+  }
+  @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } .preview-col { display: none; } }
+  .demo-bar {
+    background: linear-gradient(90deg, #1d4ed8, #7c3aed);
+    color: #fff; font-size: 12px; padding: 6px 14px;
+    display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
+    position: relative; z-index: 40;
+  }
+  .demo-bar a {
+    background: #fff; color: #1d4ed8; text-decoration: none; font-weight: 700;
+    padding: 3px 10px; border-radius: 999px; font-size: 11.5px;
+  }
+  .demo-bar a:hover { background: #e0f2fe; }
+  @media print { .demo-bar { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="demo-bar"><span>✨ 免费在线体验版 · 获取 100% 离线单文件永久买断版（断网可用/永久保存）</span><a href="https://afdian.com/a/resumecraftstudio" target="_blank" rel="noopener">前往爱发电总店获取离线版 →</a><a href="https://lusive1453.github.io/" style="background:rgba(255,255,255,0.16);color:#fff;">返回全部 5 款工具</a></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">S</div>
+    <span>SlideCraft Studio</span>
+    <span class="badge">100% 离线 · Markdown 秒出 16:9 演示稿</span>
+  </div>
+  <div class="actions">
+    <select id="selTheme" title="切换幻灯片主题">
+      <option value="theme-darktech">🌌 深空科技暗黑</option>
+      <option value="theme-apple">🍏 苹果极简白</option>
+      <option value="theme-mckinsey">💼 麦肯锡商务蓝</option>
+      <option value="theme-academic">🎓 学术答辩红</option>
+      <option value="theme-violet">🔮 暗夜幻紫</option>
+      <option value="theme-paper">📜 暖纸编辑风</option>
+    </select>
+    <select id="selPreset" title="载入场景模板">
+      <option value="">✨ 切换预设模板...</option>
+      <option value="annual">📊 2026 年终述职汇报</option>
+      <option value="defense">🎓 毕业/课题学术答辩</option>
+      <option value="pitch">🚀 独立产品路演 Pitch</option>
+    </select>
+    <button class="btn" id="btnExportHtml">📦 导出独立演示 HTML</button>
+    <button class="btn btn-primary" id="btnPrintPdf">🖨️ 导出无水印 16:9 PDF</button>
+    <button class="btn btn-present" id="btnPresent">▶ 全屏放映</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <section class="editor-col">
+    <div class="editor-bar">
+      <span>使用 <code>---</code> 单独一行分页 · 支持 <code>[[指标|标签]]</code> 卡片</span>
+      <span id="slideCountBadge">共 0 页</span>
+    </div>
+    <textarea id="mdInput" spellcheck="false"></textarea>
+  </section>
+
+  <section class="preview-col">
+    <div class="preview-bar">
+      <span>实时 16:9 幻灯片预览（点击任意页可从该页开始全屏放映）</span>
+      <span>打印导出 PDF 请勾选「背景图形」并将边距设为「无」</span>
+    </div>
+    <div class="slides-scroll" id="slidesContainer"></div>
+  </section>
+</div>
+
+<div class="presenter" id="presenter">
+  <div class="presenter-stage" id="presenterStage"></div>
+  <div class="presenter-hud">
+    <button class="btn" id="pPrev">← 上一页</button>
+    <span class="btn" id="pCounter" style="cursor:default;">1 / 1</span>
+    <button class="btn" id="pNext">下一页 →</button>
+    <button class="btn" id="pClose">✕ 退出 (ESC)</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function() {
+  const STORAGE_KEY = 'slidecraft_studio_v1';
+  const PRESETS = {
+    annual: `# 2026 年度工作总结与 2027 规划
+产品研发中心 · 述职汇报 · 2026 年 12 月
+
+---
+## 一、年度核心业绩一览
+
+[[186%|核心业务营收同比]] [[42%|交付周期缩短]] [[99.95%|核心系统可用性]] [[120+|服务企业客户数]]
+
+- 全年主导完成 **3 个核心版本** 架构升级，零 P0 级线上事故。
+- 推动 AI 自动化工作流落地，团队人效提升 **35%**，年节省云资源成本 **68 万元**。
+
+---
+## 二、关键项目复盘与成果
+
+| 项目名称 | 核心目标 | 实际达成 | 业务价值 |
+| --- | --- | --- | --- |
+| 智能检索 2.0 | 首屏延迟 < 1.5s | 优化至 0.82s | 客户续费率 +14% |
+| 自动化质检台 | 覆盖 80% 回归 | 覆盖 94% 场景 | 发布周期 5天→4小时 |
+| 私有化一键部署 | 降低交付人力 | 交付耗时 -65% | 签单 8 家标杆客户 |
+
+> 核心方法论：**先度量瓶颈，再做最小闭环验证，最后工程化固化。**
+
+---
+## 三、现存不足与改进举措
+
+### 1. 跨团队需求排期冲突
+- 建立双周联合评审机制，明确 P0/P1 优先级边界。
+
+### 2. 文档与知识沉淀滞后
+- 将核心架构决策记录（ADR）纳入代码评审必选项。
+
+---
+## 四、2027 Q1 重点路线图
+
+1. **产品化升级**：上线多端协同与自定义插件市场，目标新增付费客户 80 家。
+2. **成本再优化**：通过边缘缓存与模型路由策略，将单位推理成本再降 40%。
+3. **团队梯队建设**：培养 2 名核心模块负责人，完善新人 14 天上手手册。
+
+---
+# 感谢各位领导与同事的指导
+欢迎批评指正 · Q & A`,
+
+    defense: `# 基于多模态特征融合的高效检索模型研究
+学位论文 / 课题中期答辩 · 汇报人：林致远 · 2026.12
+
+---
+## 一、研究背景与核心问题
+
+- 现有跨模态检索方法在**长尾小样本场景**下召回率骤降超过 22%。
+- 大模型微调显存开销高，难以直接部署在边缘终端设备。
+
+> 研究目标：在 **参数量减少 60%** 的前提下，实现检索精度与推理速度的双重突破。
+
+---
+## 二、核心方法与创新点
+
+1. **轻量级动态路由对齐模块**：自适应过滤冗余视觉 Token，FLOPs 降低 48%。
+2. **难负样本对比蒸馏策略**：显著提升细粒度语义区分能力。
+3. **单机量化部署方案**：INT8 量化后在消费级显卡实现 12ms 端到端响应。
+
+---
+## 三、基准数据集实验对比
+
+| 模型方法 | Recall@1 | Recall@5 | 推理耗时 (ms) | 参数量 |
+| --- | --- | --- | --- | --- |
+| Baseline-CLIP | 68.4% | 87.1% | 31.5 | 428M |
+| CrossAlign-2025 | 72.1% | 89.6% | 26.8 | 310M |
+| **本文方法 (Ours)** | **76.8%** | **93.2%** | **12.4** | **165M** |
+
+---
+# 汇报完毕，敬请各位专家批评指正！
+Thank You · Q & A`,
+
+    pitch: `# Offline Privacy Studio
+用 20KB 纯本地离线工具，终结 ¥39/月 的在线会员刺客
+
+---
+## 用户的真实痛点
+
+[[¥39+/月|主流在线工具订阅费]] [[100%|隐私数据上传风险]] [[0 依赖|我们的本地单文件方案]]
+
+- 简历写完 40 分钟才发现导出 PDF 要开会员？
+- 身份证加水印、公司表格合并绝对不敢上传陌生网站？
+
+---
+## 产品矩阵与商业闭环
+
+- **ResumeCraft Studio**：离线无水印中英双语简历工作台
+- **PixelPrivacy Studio**：证件防盗水印 + 二分法定向 KB 压图 + 自动抹除 EXIF
+- **SheetForge Studio**：多表拖拽合并 + 自动识别 GBK/UTF-8 + 按列一键拆表
+- **SlideCraft Studio**：Markdown 一键出 16:9 演示稿
+
+> 一次买断、零服务器运维成本、毛利率接近 100%。
+
+---
+# 谢谢观看 · 欢迎交流合作
+https://lusive1453.github.io/`
+  };
+
+  let slidesHtml = [];
+  let curSlide = 0;
+  let toastTimer = null;
+
+  const $ = id => document.getElementById(id);
+
+  function showToast(msg) {
+    const el = $('toast'); el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function inlineMd(text) {
+    let s = esc(text);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" style="color:var(--s-accent);text-decoration:underline;">$1</a>');
+    return s;
+  }
+
+  function mdToSlideHtml(raw) {
+    const lines = raw.trim().split(/\r?\n/);
+    let html = '', inUl = false, inOl = false, inCode = false, codeBuf = [], tableBuf = [];
+
+    const closeLists = () => {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (inOl) { html += '</ol>'; inOl = false; }
+    };
+    const flushTable = () => {
+      if (!tableBuf.length) return;
+      const parseRow = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const head = parseRow(tableBuf[0]);
+      const bodyRows = tableBuf.slice(2).map(parseRow);
+      html += '<table><thead><tr>' + head.map(c => `<th>${inlineMd(c)}</th>`).join('') + '</tr></thead><tbody>';
+      bodyRows.forEach(r => { html += '<tr>' + r.map(c => `<td>${inlineMd(c)}</td>`).join('') + '</tr>'; });
+      html += '</tbody></table>';
+      tableBuf = [];
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.trim().startsWith('```')) {
+        closeLists(); flushTable();
+        if (inCode) { html += `<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`; codeBuf = []; inCode = false; }
+        else { inCode = true; }
+        continue;
+      }
+      if (inCode) { codeBuf.push(line); continue; }
+
+      if (line.trim().startsWith('|') && line.trim().endsWith('|')) {
+        closeLists(); tableBuf.push(line); continue;
+      } else if (tableBuf.length) { flushTable(); }
+
+      if (!line.trim()) { closeLists(); continue; }
+
+      // KPI cards syntax: [[186%|营收同比]] [[42%|周期缩短]]
+      if (line.includes('[[') && line.includes('|') && line.includes(']]')) {
+        closeLists();
+        const cards = [...line.matchAll(/\[\[([^|\]]+)\|([^\]]+)\]\]/g)];
+        if (cards.length) {
+          html += '<div class="kpi-grid">' + cards.map(m =>
+            `<div class="kpi-box"><div class="kpi-val">${esc(m[1].trim())}</div><div class="kpi-lbl">${esc(m[2].trim())}</div></div>`
+          ).join('') + '</div>';
+          continue;
+        }
+      }
+
+      const h1 = line.match(/^#\s+(.+)/);
+      const h2 = line.match(/^##\s+(.+)/);
+      const h3 = line.match(/^###\s+(.+)/);
+      if (h1) { closeLists(); html += `<h1>${inlineMd(h1[1])}</h1>`; continue; }
+      if (h2) { closeLists(); html += `<h2>${inlineMd(h2[1])}</h2>`; continue; }
+      if (h3) { closeLists(); html += `<h3>${inlineMd(h3[1])}</h3>`; continue; }
+
+      if (line.trim().startsWith('>')) {
+        closeLists(); html += `<blockquote>${inlineMd(line.trim().replace(/^>\s?/, ''))}</blockquote>`; continue;
+      }
+
+      const ul = line.match(/^[-*]\s+(.+)/);
+      if (ul) {
+        if (inOl) { html += '</ol>'; inOl = false; }
+        if (!inUl) { html += '<ul>'; inUl = true; }
+        html += `<li>${inlineMd(ul[1])}</li>`; continue;
+      }
+
+      const ol = line.match(/^\d+\.\s+(.+)/);
+      if (ol) {
+        if (inUl) { html += '</ul>'; inUl = false; }
+        if (!inOl) { html += '<ol>'; inOl = true; }
+        html += `<li>${inlineMd(ol[1])}</li>`; continue;
+      }
+
+      closeLists();
+      html += `<p>${inlineMd(line)}</p>`;
+    }
+    closeLists(); flushTable();
+    const isCover = /^\s*#\s+/.test(raw) && !/\n##\s+/.test(raw);
+    return { html, isCover };
+  }
+
+  function renderSlides() {
+    const md = $('mdInput').value;
+    const theme = $('selTheme').value;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ md, theme })); } catch (e) {}
+
+    const parts = md.split(/^\s*---\s*$/m).map(s => s.trim()).filter(Boolean);
+    $('slideCountBadge').textContent = `共 ${parts.length} 页`;
+    const container = $('slidesContainer');
+    container.innerHTML = '';
+    slidesHtml = [];
+
+    parts.forEach((p, idx) => {
+      const { html, isCover } = mdToSlideHtml(p);
+      const slideMarkup = `
+        <div class="slide ${theme}${isCover ? ' is-cover' : ''}">
+          ${html}
+          <div class="slide-footer"><span>SlideCraft Studio</span><span>${idx + 1} / ${parts.length}</span></div>
+        </div>
+      `;
+      slidesHtml.push(slideMarkup);
+      const wrap = document.createElement('div');
+      wrap.className = 'slide-wrap';
+      wrap.innerHTML = `<span class="slide-num-badge">#${idx + 1}</span>${slideMarkup}`;
+      wrap.style.cursor = 'pointer';
+      wrap.ondblclick = () => openPresenter(idx);
+      container.appendChild(wrap);
+    });
+  }
+
+  function openPresenter(idx) {
+    if (!slidesHtml.length) return;
+    curSlide = Math.max(0, Math.min(slidesHtml.length - 1, idx));
+    $('presenter').classList.add('open');
+    renderPresentSlide();
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  }
+
+  function closePresenter() {
+    $('presenter').classList.remove('open');
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  function renderPresentSlide() {
+    $('presenterStage').innerHTML = slidesHtml[curSlide] || '';
+    $('pCounter').textContent = `${curSlide + 1} / ${slidesHtml.length}`;
+  }
+
+  function exportStandaloneDeck() {
+    const styleTag = document.querySelector('style').innerHTML;
+    const deckHtml = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SlideCraft Presentation</title><style>${styleTag} body{background:#000;display:flex;align-items:center;justify-content:center;height:100vh;overflow:hidden;} #stage{width:min(100vw,calc(100vh*16/9));height:min(100vh,calc(100vw*9/16));} #stage .slide{width:100%;height:100%;border-radius:0;}</style></head><body><div id="stage"></div><script>const slides=${JSON.stringify(slidesHtml)};let i=0;const r=()=>document.getElementById('stage').innerHTML=slides[i];document.addEventListener('keydown',e=>{if(['ArrowRight',' ','PageDown'].includes(e.key)){i=Math.min(slides.length-1,i+1);r();}if(['ArrowLeft','PageUp'].includes(e.key)){i=Math.max(0,i-1);r();}});document.addEventListener('click',()=>{i=(i+1)%slides.length;r();});r();<\/script></body></html>`;
+    const blob = new Blob([deckHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'SlideCraft_独立演示文稿.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('已导出独立离线演示 HTML（发给任何人双击即可全屏翻页！）');
+  }
+
+  // Wiring
+  $('mdInput').addEventListener('input', renderSlides);
+  $('selTheme').addEventListener('change', renderSlides);
+  $('selPreset').addEventListener('change', e => {
+    if (PRESETS[e.target.value]) {
+      $('mdInput').value = PRESETS[e.target.value];
+      renderSlides();
+      showToast('已切换预设演示模板');
+    }
+    e.target.value = '';
+  });
+  $('btnPresent').onclick = () => openPresenter(0);
+  $('btnPrintPdf').onclick = () => window.print();
+  $('btnExportHtml').onclick = exportStandaloneDeck;
+  $('pPrev').onclick = () => { if (curSlide > 0) { curSlide--; renderPresentSlide(); } };
+  $('pNext').onclick = () => { if (curSlide < slidesHtml.length - 1) { curSlide++; renderPresentSlide(); } };
+  $('pClose').onclick = closePresenter;
+
+  document.addEventListener('keydown', e => {
+    if (!$('presenter').classList.contains('open')) return;
+    if (e.key === 'Escape') closePresenter();
+    if (['ArrowRight', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); if (curSlide < slidesHtml.length - 1) { curSlide++; renderPresentSlide(); } }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); if (curSlide > 0) { curSlide--; renderPresentSlide(); } }
+  });
+
+  // Init
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved && saved.md) {
+      $('mdInput').value = saved.md;
+      if (saved.theme) $('selTheme').value = saved.theme;
+    } else {
+      $('mdInput').value = PRESETS.annual;
+    }
+  } catch (e) { $('mdInput').value = PRESETS.annual; }
+  renderSlides();
+})();
+</script>
+</body>
+</html>
